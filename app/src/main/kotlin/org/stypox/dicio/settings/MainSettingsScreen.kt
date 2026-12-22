@@ -49,6 +49,7 @@ import org.stypox.dicio.ui.theme.AppTheme
 fun MainSettingsScreen(
     navigationIcon: @Composable () -> Unit,
     navigateToSkillSettings: () -> Unit,
+    navigateToCardsSettings: () -> Unit = {},
     viewModel: MainSettingsViewModel = hiltViewModel(),
 ) {
     Scaffold(
@@ -62,6 +63,7 @@ fun MainSettingsScreen(
     ) {
         MainSettingsScreen(
             navigateToSkillSettings = navigateToSkillSettings,
+            navigateToCardsSettings = navigateToCardsSettings,
             viewModel = viewModel,
             modifier = Modifier.padding(it),
         )
@@ -71,6 +73,7 @@ fun MainSettingsScreen(
 @Composable
 private fun MainSettingsScreen(
     navigateToSkillSettings: () -> Unit,
+    navigateToCardsSettings: () -> Unit = {},
     viewModel: MainSettingsViewModel,
     modifier: Modifier = Modifier,
 ) {
@@ -118,6 +121,14 @@ private fun MainSettingsScreen(
                 modifier = Modifier
                     .clickable(onClick = navigateToSkillSettings)
                     .testTag("skill_settings_item")
+            )
+        }
+        item {
+            SettingsItem(
+                title = stringResource(R.string.cards_settings_title),
+                icon = Icons.Default.Extension,
+                description = stringResource(R.string.cards_settings_summary),
+                modifier = Modifier.clickable(onClick = navigateToCardsSettings)
             )
         }
 

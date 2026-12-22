@@ -273,4 +273,8 @@
     <string name="skill_sentence_locate_phone">Je suis ici !</string>
     <string name="about_description">Un assistant vocal multilingue, exécuté en local et libre</string>
     <string name="about_contributing_description">Dicio est développé par des volontaires du monde entier. Vous pouvez aider aussi en contribuant à améliorer le code, en traduisant et même en ajoutant de nouvelles compétences !</string>
+    <string name="cards_settings_title">Cartes et déclencheurs</string>
+    <string name="cards_settings_summary">Fiches locales, déclencheurs vocaux personnels et présélection d\'outil</string>
+    <string name="cards_cancel">Annuler</string>
+    <string name="cards_confirm">Confirmer</string>
 </resources>

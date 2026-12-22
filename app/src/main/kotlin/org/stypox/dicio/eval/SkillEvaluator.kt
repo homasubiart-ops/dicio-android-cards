@@ -14,6 +14,12 @@ import kotlinx.coroutines.withContext
 import org.dicio.skill.skill.InteractionPlan
 import org.dicio.skill.skill.Permission
 import org.dicio.skill.skill.SkillOutput
+import org.stypox.dicio.R
+import org.stypox.dicio.cards.ActionExecutor
+import org.stypox.dicio.cards.AnnotationKind
+import org.stypox.dicio.cards.CardActionOutput
+import org.stypox.dicio.cards.CardsEngine
+import org.stypox.dicio.cards.ProcessedUtterance
 import org.stypox.dicio.di.SkillContextInternal
 import org.stypox.dicio.di.SttInputDeviceWrapper
 import org.stypox.dicio.io.graphical.ErrorSkillOutput
@@ -38,6 +44,8 @@ class SkillEvaluatorImpl(
     private val skillContext: SkillContextInternal,
     private val skillHandler: SkillHandler,
     private val sttInputDevice: SttInputDeviceWrapper,
+    private val cardsEngine: CardsEngine,
+    private val actionExecutor: ActionExecutor,
 ) : SkillEvaluator {
 
     private val scope = CoroutineScope(Dispatchers.Default)
@@ -75,7 +83,11 @@ class SkillEvaluatorImpl(
                         skillBeingEvaluated = null,
                     )
                 )
-                evaluateMatchingSkill(event.utterances.map { it.first })
+                val processor = cardsEngine.processor()
+                val processed = event.utterances.map { (text, _) -> processor.process(text) }
+                if (!handleCardsAction(processed.first())) {
+                    evaluateMatchingSkill(processed.map { it.resolvedText })
+                }
             }
             InputEvent.None -> {
                 _state.value = _state.value.copy(pendingQuestion = null)
@@ -179,6 +191,68 @@ class SkillEvaluatorImpl(
         }
     }
 
+    /**
+     * Returns true when the utterance was handled by cards/personal triggers (direct action,
+     * confirmation, or a guard message), so the Dicio skill ranker must not be invoked.
+     */
+    private fun handleCardsAction(processed: ProcessedUtterance): Boolean {
+        when {
+            processed.multipleTokens -> {
+                addInteractionFromPending(
+                    CardActionOutput(
+                        processed.substitutionNotes.lastOrNull()
+                            ?: "Plusieurs fiches dans une phrase : aucune action lancée"
+                    )
+                )
+                return true
+            }
+            processed.ambiguousCards != null -> {
+                val names = processed.ambiguousCards!!.joinToString(" / ") { it.name }
+                addInteractionFromPending(
+                    CardActionOutput("Plusieurs fiches correspondent ($names) : laquelle ?")
+                )
+                return true
+            }
+            processed.missingField != null -> {
+                addInteractionFromPending(CardActionOutput(processed.missingField!!))
+                return true
+            }
+            processed.action != null -> {
+                val action = processed.action!!
+                val runAction = {
+                    trackCardUsage(processed)
+                    addInteractionFromPending(CardActionOutput(actionExecutor.execute(action)))
+                }
+                if (action.requireConfirmation) {
+                    val confirm = skillContext.android.getString(R.string.cards_confirm)
+                    addInteractionFromPending(
+                        CardActionOutput(
+                            "$confirm : ${action.label} ?",
+                            confirmLabel = confirm,
+                            onConfirm = runAction,
+                        )
+                    )
+                } else {
+                    runAction()
+                }
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun trackCardUsage(processed: ProcessedUtterance) {
+        val annotation = processed.annotations.filterNotNull().firstOrNull {
+            it.kind == AnnotationKind.ENTITY || it.kind == AnnotationKind.TRIGGER
+        } ?: return
+        val repository = cardsEngine.repository()
+        if (annotation.kind == AnnotationKind.ENTITY) {
+            repository.incrementCardUsage(annotation.ref)
+        } else {
+            repository.incrementTriggerUsage(annotation.ref)
+        }
+    }
+
     private fun addErrorInteractionFromPending(throwable: Throwable) {
         Log.e(TAG, "Error while evaluating skills", throwable)
         addInteractionFromPending(ErrorSkillOutput(throwable, true))
@@ -226,7 +300,11 @@ class SkillEvaluatorModule {
         skillContext: SkillContextInternal,
         skillHandler: SkillHandler,
         sttInputDevice: SttInputDeviceWrapper,
+        cardsEngine: CardsEngine,
+        actionExecutor: ActionExecutor,
     ): SkillEvaluator {
-        return SkillEvaluatorImpl(skillContext, skillHandler, sttInputDevice)
+        return SkillEvaluatorImpl(
+            skillContext, skillHandler, sttInputDevice, cardsEngine, actionExecutor
+        )
     }
 }
